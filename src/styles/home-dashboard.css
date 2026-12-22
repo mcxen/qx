@@ -7,6 +7,7 @@
   min-width: 0;
   height: 100%;
   overflow: auto;
+  overscroll-behavior: contain;
   /* QxShell content already owns the Top/Bottom Bar safe insets. */
   padding: 12px;
 }
@@ -40,6 +41,7 @@
 }
 
 .qx-home-dashboard-grid:has(.qx-home-rss, .qx-home-agent-usage) {
+  flex: 1 0 auto;
   grid-template-rows: max-content minmax(140px, 1fr);
 }
 
@@ -473,6 +475,7 @@ button.qx-home-widget:focus-visible,
 
 @container qx-home-dashboard (max-width: 640px) {
   .qx-home-dashboard-grid {
+    flex: 1 0 auto;
     grid-template-rows: max-content minmax(140px, 1fr);
   }
 

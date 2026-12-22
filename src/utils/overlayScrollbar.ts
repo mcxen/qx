@@ -65,12 +65,12 @@ function update(state: OverlayState): void {
 
   if (canScrollY) {
     const trackHeight = Math.max(0, Math.min(rect.height, window.innerHeight - Math.max(0, rect.top)) - EDGE_INSET_PX * 2);
-    const thumbHeight = Math.max(MIN_THUMB_PX, trackHeight * (viewportHeight / target.scrollHeight));
+    const thumbHeight = Math.min(trackHeight, Math.max(MIN_THUMB_PX, trackHeight * (viewportHeight / target.scrollHeight)));
     const progress = target.scrollTop / Math.max(1, target.scrollHeight - viewportHeight);
     const top = Math.max(EDGE_INSET_PX, rect.top + EDGE_INSET_PX + (trackHeight - thumbHeight) * progress);
     state.vertical.style.left = `${Math.min(window.innerWidth - 4, rect.right - 4)}px`;
     state.vertical.style.top = `${top}px`;
-    state.vertical.style.height = `${Math.min(trackHeight, thumbHeight)}px`;
+    state.vertical.style.height = `${thumbHeight}px`;
     state.vertical.classList.add("is-visible");
   } else {
     state.vertical.classList.remove("is-visible");
@@ -78,7 +78,7 @@ function update(state: OverlayState): void {
 
   if (canScrollX) {
     const trackWidth = Math.max(0, Math.min(rect.width, window.innerWidth - Math.max(0, rect.left)) - EDGE_INSET_PX * 2);
-    const thumbWidth = Math.max(MIN_THUMB_PX, trackWidth * (viewportWidth / target.scrollWidth));
+    const thumbWidth = Math.min(trackWidth, Math.max(MIN_THUMB_PX, trackWidth * (viewportWidth / target.scrollWidth)));
     const progress = target.scrollLeft / Math.max(1, target.scrollWidth - viewportWidth);
     const left = Math.max(EDGE_INSET_PX, rect.left + EDGE_INSET_PX + (trackWidth - thumbWidth) * progress);
     state.horizontal.style.left = `${left}px`;
@@ -88,7 +88,7 @@ function update(state: OverlayState): void {
         Math.min(window.innerHeight - 4, rect.bottom - 4 - horizontalLift(target)),
       )
     }px`;
-    state.horizontal.style.width = `${Math.min(trackWidth, thumbWidth)}px`;
+    state.horizontal.style.width = `${thumbWidth}px`;
     state.horizontal.classList.add("is-visible");
   } else {
     state.horizontal.classList.remove("is-visible");

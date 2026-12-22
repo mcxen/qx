@@ -1,6 +1,6 @@
 <!-- language: en -->
 
-> **Version**: v0.6.120 — current development version
+> **Version**: v0.6.121 — current development version
 
 <a id="readme-en"></a>
 

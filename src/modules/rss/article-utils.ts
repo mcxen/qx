@@ -169,3 +169,67 @@ export function sanitizeHtml(
   });
   return doc.body ? doc.body.innerHTML : html;
 }
+
+export interface V2exReply {
+  id: number;
+  content: string;
+  author: string;
+  created: number;
+  floor: number;
+  parent_id?: number;
+  depth?: number;
+  reply_to_author?: string;
+}
+
+export function formatArticleTime(publishedAt: number): string {
+  if (!publishedAt) return "";
+  const d = new Date(publishedAt * 1000);
+  const now = new Date();
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  if (sameDay) {
+    const h = d.getHours().toString().padStart(2, "0");
+    const m = d.getMinutes().toString().padStart(2, "0");
+    return `${h}:${m}`;
+  }
+  return `${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+export function stripHtml(s: string): string {
+  return s
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function isDisplayableReaderImage(image: HTMLImageElement): boolean {
+  const src = image.getAttribute("src")?.trim() ?? "";
+  if (!src || src.startsWith("data:image/gif")) return false;
+  const state = image.dataset.qxImageState;
+  return state !== "failed" && state !== "loading";
+}
+
+export function collectVisibleReaderImages(
+  heroSrc: string | null,
+  alt: string,
+): { url: string; alt: string }[] {
+  const seen = new Set<string>();
+  const images: { url: string; alt: string }[] = [];
+  const push = (url: string | null | undefined) => {
+    const next = url?.trim() ?? "";
+    if (!next || next.startsWith("data:image/gif") || seen.has(next)) return;
+    seen.add(next);
+    images.push({ url: next, alt });
+  };
+  push(heroSrc);
+  const root = document.getElementById("rss-article-content");
+  if (root) {
+    for (const image of root.querySelectorAll("img")) {
+      if (isDisplayableReaderImage(image)) push(image.getAttribute("src"));
+    }
+  }
+  return images;
+}

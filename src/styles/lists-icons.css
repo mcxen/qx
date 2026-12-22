@@ -2596,6 +2596,19 @@
   border-top: 1px solid var(--qx-border-1);
 }
 
+.rss-article-content table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.rss-article-content video,
+.rss-article-content svg {
+  max-width: 100%;
+  height: auto;
+}
+
 .rss-article-content img {
   cursor: zoom-in;
   height: auto !important;

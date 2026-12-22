@@ -129,7 +129,17 @@ export default function RssPanel() {
 
   useEffect(() => {
     setSelectedIndex(0);
-  }, [filtered.length, setSelectedIndex]);
+  }, [query, setSelectedIndex]);
+
+  useEffect(() => {
+    if (flatFeeds.length === 0) {
+      if (selectedIndex !== 0) setSelectedIndex(0);
+      return;
+    }
+    if (selectedIndex >= flatFeeds.length) {
+      setSelectedIndex(flatFeeds.length - 1);
+    }
+  }, [flatFeeds.length, selectedIndex, setSelectedIndex]);
 
   const { getItemProps } = useQxListSelection({
     listRef,

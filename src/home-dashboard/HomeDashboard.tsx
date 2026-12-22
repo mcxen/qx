@@ -389,7 +389,13 @@ export default function HomeDashboard({
   };
 
   return (
-    <div className="qx-home-dashboard" data-qx-region="launcher-home" data-qx-region-initial="true">
+    <div
+      className="qx-home-dashboard"
+      data-qx-region="launcher-home"
+      data-qx-region-initial="true"
+      data-qx-region-scroll
+      tabIndex={-1}
+    >
       <header className="qx-home-dashboard-toolbar">
         <span className="qx-home-dashboard-title">{t("launcher.home.title", "Home")}</span>
         <LauncherHomePopover

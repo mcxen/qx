@@ -74,6 +74,7 @@ let feedsInFlight: Promise<void> | null = null;
 const articleCache = new Map<string, { articles: RssArticle[]; loadedAt: number }>();
 const articleRequests = new Map<string, Promise<void>>();
 let activeArticlesKey = "";
+let openArticleSeq = 0;
 
 function articleCacheKey(
   feedId: number,
@@ -246,7 +247,17 @@ export const useRssStore = create<RssStore>((set, get) => ({
   },
 
   openFeed: async (id) => {
-    set({ selectedFeedId: id, view: "articles", selectedIndex: 0, search: "", filter: "all" });
+    openArticleSeq += 1;
+    set({
+      selectedFeedId: id,
+      selectedArticleId: null,
+      currentArticle: null,
+      readingArticles: [],
+      view: "articles",
+      selectedIndex: 0,
+      search: "",
+      filter: "all",
+    });
     await get().loadArticles();
   },
 
@@ -491,6 +502,7 @@ export const useRssStore = create<RssStore>((set, get) => ({
 
   openArticle: async (id) => {
     if (!isTauriRuntime()) return;
+    const seq = ++openArticleSeq;
     try {
       const state = get();
       const readingArticles =
@@ -498,11 +510,20 @@ export const useRssStore = create<RssStore>((set, get) => ({
           ? state.readingArticles
           : state.articles;
       const a = await invoke<RssArticle | null>("rss_get_article", { id });
+      if (seq !== openArticleSeq) return;
       set({ selectedArticleId: id, currentArticle: a, readingArticles, view: "detail" });
       if (a && !a.is_read) {
         await invoke("rss_mark_read", { id, isRead: true });
         set((s) => ({
-          currentArticle: { ...a, is_read: true },
+          articles: s.filter === "unread"
+            ? s.articles.filter((article) => article.id !== id)
+            : s.articles.map((article) =>
+                article.id === id ? { ...article, is_read: true } : article,
+              ),
+          currentArticle:
+            seq === openArticleSeq && s.currentArticle?.id === id
+              ? { ...s.currentArticle, is_read: true }
+              : s.currentArticle,
           readingArticles: s.readingArticles.map((article) =>
             article.id === id ? { ...article, is_read: true } : article,
           ),
@@ -512,7 +533,7 @@ export const useRssStore = create<RssStore>((set, get) => ({
         void get().loadFeeds({ force: true });
       }
     } catch (e) {
-      set({ error: String(e) });
+      if (seq === openArticleSeq) set({ error: String(e) });
     }
   },
 
@@ -594,6 +615,7 @@ export const useRssStore = create<RssStore>((set, get) => ({
 
   goBack: () => {
     const { view, currentArticle } = get();
+    openArticleSeq += 1;
     // Close open article first (detail view or master-detail reader still showing).
     if (view === "detail" || currentArticle) {
       set({

@@ -63,7 +63,18 @@ export function useQxShellNavigation({ shellRef, content, context }: UseQxShellN
     }
     if (activeRegionId && regions.some((region) => region.dataset.qxRegion === activeRegionId)) return;
     const preferred = regions.find((region) => region.dataset.qxRegionInitial === "true") ?? regions[0];
-    setActiveRegionId(preferred.dataset.qxRegion ?? null);
+    const nextId = preferred.dataset.qxRegion ?? null;
+    const previousHidden = activeRegionId !== null && nextId !== activeRegionId;
+    setActiveRegionId(nextId);
+    // When a previously active region hides (for example a master list under
+    // narrow single-pane mode), the browser drops focus to document.body.
+    // Restore focus to the new visible region so keyboard scroll stays live.
+    if (
+      previousHidden
+      && (document.activeElement === document.body || document.activeElement === null)
+    ) {
+      preferred.focus({ preventScroll: true });
+    }
   }, [activeRegionId, content, context, getKeyboardRegions]);
 
   useEffect(() => {
@@ -71,8 +82,10 @@ export function useQxShellNavigation({ shellRef, content, context }: UseQxShellN
     if (!root) return;
     if (activeRegionId) root.dataset.qxActiveRegion = activeRegionId;
     else delete root.dataset.qxActiveRegion;
-    for (const region of getKeyboardRegions()) {
-      region.classList.toggle("is-qx-region-active", region.dataset.qxRegion === activeRegionId);
+    const visibleIds = new Set(getKeyboardRegions().map((region) => region.dataset.qxRegion));
+    for (const region of root.querySelectorAll<HTMLElement>("[data-qx-region]")) {
+      const id = region.dataset.qxRegion;
+      region.classList.toggle("is-qx-region-active", Boolean(id && id === activeRegionId && visibleIds.has(id)));
     }
   }, [activeRegionId, getKeyboardRegions, shellRef]);
 

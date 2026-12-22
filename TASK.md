@@ -13,6 +13,12 @@
 
 ## 当前工作
 
+### Fix — RSS 组件滚动与列表键盘导航（v0.6.121）
+
+- 修复 `QxShell` 对所有 `role="listbox"` 过宽拦截导致主列表内方向键/翻页/滚动/快捷键失效的问题，收窄为仅对打开态浮层列表让权；补充 `.qx-shell-main` 行高约束、隐藏活动区后的焦点恢复及悬浮滚动条短轨道夹紧。
+- 修复 RSS 阅读进度恢复在键盘/触控滚动后被 `ResizeObserver` 拽回原位、阅读期间列表选中回弹、未读筛选点击跳顶、`openArticle` / V2EX 评论 / 原文抓取异步竞态、Windows 封面触发正文图重加载以及宽表格横向溢出；主页 RSS 区域补齐键盘滚动并保留底部留白。
+- 验证：TypeScript、Vite 生产构建、仓库门禁（除本地缺失 `qx-plugins` 的 3 组外）与真实 Chrome 8 项 RSS/主页滚动回归及媒体查看器回归通过；本次未改 Rust，未在 macOS/Windows 安装态实机复核，插件 revision 保持 `f48ca36142ae1d034b9ba72af4b7544e11d91e5a`。
+
 ### Hotfix — Windows 截图圈选句柄失效（2026-10-08）
 
 - 修复 `show region picker: the underlying handle is not available` 后持续复用失效窗口的问题。

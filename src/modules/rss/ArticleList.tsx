@@ -15,9 +15,13 @@ import { useRssStore, type RssArticle } from "./store";
 import {
   classifyArticleTime,
   collectArticleImageUrls,
+  collectVisibleReaderImages,
   buildOfflineArticleHtml,
+  formatArticleTime,
   formatDate,
   sanitizeHtml,
+  stripHtml,
+  type V2exReply,
 } from "./article-utils";
 import { runHostOfflineHtmlExport } from "../../plugin/offlineHtmlExport";
 import { prepareArticleImage, prewarmArticleImages } from "./articleImageCache";
@@ -26,6 +30,7 @@ import {
   qxMasterDetailIds,
   qxMasterDetailNavigation,
   qxRegionProps,
+  useQxContentNarrow,
   useQxMasterDetailFocus,
 } from "../../hooks/useQxMasterDetail";
 import { useQxModuleShell } from "../../hooks/useQxModuleShell";
@@ -43,66 +48,6 @@ import { getQxDesktopPlatform } from "../../utils/keyboard";
 import { isBuiltinModuleEnabled } from "../moduleAvailability";
 
 const PzaiAssistantPanel = lazy(() => import("../p-zai/PzaiAssistantPanel"));
-
-function isDisplayableReaderImage(image: HTMLImageElement): boolean {
-  const src = image.getAttribute("src")?.trim() ?? "";
-  if (!src || src.startsWith("data:image/gif")) return false;
-  const state = image.dataset.qxImageState;
-  return state !== "failed" && state !== "loading";
-}
-
-function collectVisibleReaderImages(heroSrc: string | null, alt: string): { url: string; alt: string }[] {
-  const seen = new Set<string>();
-  const images: { url: string; alt: string }[] = [];
-  const push = (url: string | null | undefined) => {
-    const next = url?.trim() ?? "";
-    if (!next || next.startsWith("data:image/gif") || seen.has(next)) return;
-    seen.add(next);
-    images.push({ url: next, alt });
-  };
-  push(heroSrc);
-  const root = document.getElementById("rss-article-content");
-  if (root) {
-    for (const image of root.querySelectorAll("img")) {
-      if (isDisplayableReaderImage(image)) push(image.getAttribute("src"));
-    }
-  }
-  return images;
-}
-
-interface V2exReply {
-  id: number;
-  content: string;
-  author: string;
-  created: number;
-  floor: number;
-  parent_id?: number;
-  depth?: number;
-  reply_to_author?: string;
-}
-function formatTime(publishedAt: number): string {
-  if (!publishedAt) return "";
-  const d = new Date(publishedAt * 1000);
-  const now = new Date();
-  const sameDay =
-    d.getFullYear() === now.getFullYear() &&
-    d.getMonth() === now.getMonth() &&
-    d.getDate() === now.getDate();
-  if (sameDay) {
-    const h = d.getHours().toString().padStart(2, "0");
-    const m = d.getMinutes().toString().padStart(2, "0");
-    return `${h}:${m}`;
-  }
-  return `${d.getMonth() + 1}/${d.getDate()}`;
-}
-
-function stripHtml(s: string): string {
-  return s
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
 
 interface Section {
   key: "today" | "yesterday" | "earlier";
@@ -149,6 +94,7 @@ export default function ArticleList() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const { focusList, focusDetail } = useQxMasterDetailFocus(shellRef, MD);
+  const narrowContent = useQxContentNarrow(shellRef);
   const rss = useSettingsStore((s) => s.settings.rss);
   const pzaiEnabled = useSettingsStore((s) => isBuiltinModuleEnabled("p-zai", s.settings));
   const { bottom_island_mode, image_display_mode, image_fixed_width, article_font_size, article_font_family } = rss;
@@ -161,12 +107,15 @@ export default function ArticleList() {
   const [pzaiOpen, setPzaiOpen] = useState(false);
   const [pzaiConversationIds, setPzaiConversationIds] = useState<Record<number, string>>({});
   const savingArticleRef = useRef(false);
+  const heroImageSrcRef = useRef<string | null>(null);
+  heroImageSrcRef.current = heroImageSrc;
+  const currentArticleIdRef = useRef<number | null>(null);
+  currentArticleIdRef.current = currentArticle?.id ?? null;
+  const lastSyncedArticleIdRef = useRef<number | null>(null);
 
   const rememberPzaiConversation = useCallback((articleId: number, conversationId: string) => {
     setPzaiConversationIds((current) => (
-      current[articleId] === conversationId
-        ? current
-        : { ...current, [articleId]: conversationId }
+      current[articleId] === conversationId ? current : { ...current, [articleId]: conversationId }
     ));
   }, []);
 
@@ -183,13 +132,16 @@ export default function ArticleList() {
   useEffect(() => {
     if (!v2exTopicId) {
       setV2exReplies([]);
+      setV2exLoading(false);
       return;
     }
+    let cancelled = false;
     setV2exLoading(true);
     invoke<V2exReply[]>("v2ex_fetch_topic_replies", { topicId: v2exTopicId })
-      .then(setV2exReplies)
-      .catch(() => setV2exReplies([]))
-      .finally(() => setV2exLoading(false));
+      .then((rows) => { if (!cancelled) setV2exReplies(rows); })
+      .catch(() => { if (!cancelled) setV2exReplies([]); })
+      .finally(() => { if (!cancelled) setV2exLoading(false); });
+    return () => { cancelled = true; };
   }, [v2exTopicId]);
 
   useEffect(() => {
@@ -286,12 +238,23 @@ export default function ArticleList() {
       .filter((s) => s.items.length > 0);
   }, [articles, t]);
 
-  const flatIndex = (article: RssArticle): number =>
-    articles.findIndex((a) => a.id === article.id);
+  const articleIndexById = useMemo(
+    () => new Map(articles.map((article, index) => [article.id, index])),
+    [articles],
+  );
+  const flatIndex = (article: RssArticle): number => articleIndexById.get(article.id) ?? -1;
 
   useEffect(() => {
     setSelectedIndex(0);
-  }, [articles.length, setSelectedIndex]);
+  }, [selectedFeedId, filter, search, setSelectedIndex]);
+
+  useEffect(() => {
+    if (articles.length === 0) {
+      if (selectedIndex !== 0) setSelectedIndex(0);
+    } else if (selectedIndex >= articles.length) {
+      setSelectedIndex(articles.length - 1);
+    }
+  }, [articles.length, selectedIndex, setSelectedIndex]);
 
   const { getItemProps } = useQxListSelection({
     listRef,
@@ -363,7 +326,7 @@ export default function ArticleList() {
       if (target.tagName !== "IMG") return;
       const src = target.getAttribute("src");
       if (!src) return;
-      const images = collectVisibleReaderImages(heroImageSrc, currentArticle?.title || "");
+      const images = collectVisibleReaderImages(heroImageSrcRef.current, currentArticle?.title || "");
       const index = Math.max(0, images.findIndex((image) => image.url === src));
       setLightbox({
         images: images.length > 0 ? images : [{ url: src, alt: currentArticle?.title || "" }],
@@ -411,7 +374,7 @@ export default function ArticleList() {
       cancelled = true;
       root.removeEventListener("click", onClick);
     };
-  }, [cleanContent, currentArticle?.link, currentArticle?.title, heroImageSrc, useRustImageCache]);
+  }, [cleanContent, currentArticle?.link, currentArticle?.title, useRustImageCache]);
 
   useEffect(() => {
     let cancelled = false;
@@ -437,10 +400,18 @@ export default function ArticleList() {
   }, [currentArticle?.image_url, currentArticle?.link, useRustImageCache]);
 
   useEffect(() => {
-    if (!currentArticle) return;
-    const index = articles.findIndex((article) => article.id === currentArticle.id);
-    if (index >= 0 && index !== selectedIndex) setSelectedIndex(index);
-  }, [articles, currentArticle, selectedIndex, setSelectedIndex]);
+    const articleId = currentArticle?.id ?? null;
+    if (articleId == null) {
+      lastSyncedArticleIdRef.current = null;
+      return;
+    }
+    if (lastSyncedArticleIdRef.current === articleId) return;
+    const index = articleIndexById.get(articleId);
+    if (index != null) {
+      lastSyncedArticleIdRef.current = articleId;
+      if (index !== useRssStore.getState().selectedIndex) setSelectedIndex(index);
+    }
+  }, [articleIndexById, currentArticle?.id, setSelectedIndex]);
 
   const shell = useQxModuleShell({
     leave: goBack,
@@ -580,11 +551,12 @@ export default function ArticleList() {
           if (originalContent) {
             setOriginalContent(null);
           } else if (currentArticle?.link) {
+            const targetId = currentArticle.id;
             setLoadingOriginal(true);
             void invoke<string>("rss_fetch_original_content", { url: currentArticle.link })
-              .then((html) => setOriginalContent(html))
+              .then((html) => { if (currentArticleIdRef.current === targetId) setOriginalContent(html); })
               .catch(() => {})
-              .finally(() => setLoadingOriginal(false));
+              .finally(() => { if (currentArticleIdRef.current === targetId) setLoadingOriginal(false); });
           }
         },
       },
@@ -612,7 +584,7 @@ export default function ArticleList() {
           "{title}",
           next.title?.slice(0, 40) || t("rss.untitled", "(untitled)"),
         ),
-        onClick: () => openArticleForReading(next.id),
+        onClick: () => openArticleForReading(next.id, true),
       });
     }
     if (prev) {
@@ -622,7 +594,7 @@ export default function ArticleList() {
           "{title}",
           prev.title?.slice(0, 40) || t("rss.untitled", "(untitled)"),
         ),
-        onClick: () => openArticleForReading(prev.id),
+        onClick: () => openArticleForReading(prev.id, true),
       });
     }
     return list;
@@ -795,7 +767,7 @@ export default function ArticleList() {
                     })}
                     onClick={() => {
                       setSelectedIndex(idx);
-                      void openArticleForReading(a.id);
+                      void openArticleForReading(a.id, narrowContent);
                     }}
                     type="button"
                   >
@@ -810,7 +782,7 @@ export default function ArticleList() {
                       {a.reading_progress > 0 && a.reading_progress < 100
                         ? `${Math.round(a.reading_progress)}% · `
                         : ""}
-                      {formatTime(a.published_at)}
+                      {formatArticleTime(a.published_at)}
                       {a.is_starred ? " ★" : ""}
                     </span>
                   </button>
@@ -929,7 +901,7 @@ export default function ArticleList() {
                         parentId: reply.parent_id == null ? undefined : String(reply.parent_id),
                         depth: reply.depth,
                         replyToAuthor: reply.reply_to_author,
-                        createdAt: formatTime(reply.created),
+                        createdAt: formatArticleTime(reply.created),
                         originalPoster: Boolean(
                           currentArticle.author
                             && reply.author === currentArticle.author,
@@ -955,7 +927,7 @@ export default function ArticleList() {
                       <div className="qx-rss-next-label">{t("rss.upNext", "Up Next")}</div>
                       <button
                         className="qx-rss-next-link"
-                        onClick={() => void openArticleForReading(next.id)}
+                        onClick={() => void openArticleForReading(next.id, true)}
                         title={next.title || t("rss.untitled", "(untitled)")}
                         type="button"
                       >

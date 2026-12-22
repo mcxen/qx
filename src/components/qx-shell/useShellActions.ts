@@ -577,10 +577,15 @@ export function useShellActions({
     return true;
   };
 
+  const isInsideOverlayResponder = (target: Element | null): boolean => Boolean(
+    target?.closest('[role="dialog"], [role="menu"], [role="listbox"][data-state="open"]')
+    && !target.closest(".qx-actions-popover"),
+  );
+
   const handleKeyDownCapture = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented) return;
     const target = event.target instanceof Element ? event.target : null;
-    if (target?.closest('[role="dialog"], [role="listbox"], [role="menu"]') && !target.closest('.qx-actions-popover')) return;
+    if (isInsideOverlayResponder(target)) return;
 
     if (shouldDeferEscapeForIme(event.nativeEvent)) return;
     if (event.key !== "Escape" && isImeCompositionEvent(event.nativeEvent)) return;
@@ -616,7 +621,7 @@ export function useShellActions({
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented) return;
     const target = event.target instanceof Element ? event.target : null;
-    if (target?.closest('[role="dialog"], [role="listbox"], [role="menu"]') && !target.closest('.qx-actions-popover')) return;
+    if (isInsideOverlayResponder(target)) return;
 
     // Esc must still clear/hide after Chinese IME; only defer while composing.
     if (shouldDeferEscapeForIme(event.nativeEvent)) return;
